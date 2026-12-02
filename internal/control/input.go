@@ -19,12 +19,16 @@ type SizeSource interface {
 	Get() (width, height uint16, ok bool)
 }
 
+type Screen struct{ Width, Height int }
+
 type message struct {
 	Type    string  `json:"t"`
 	Action  string  `json:"a"`
 	Pointer int64   `json:"id"`
 	X       float64 `json:"x"`
 	Y       float64 `json:"y"`
+	Width   int     `json:"w"`
+	Height  int     `json:"h"`
 }
 
 var actions = map[string]scrcpy.TouchAction{
@@ -34,11 +38,18 @@ var actions = map[string]scrcpy.TouchAction{
 	"cancel": scrcpy.TouchCancel,
 }
 
-func Decode(data []byte, size SizeSource) (scrcpy.TouchEvent, error) {
+func Decode(data []byte, size SizeSource) (any, error) {
 	var m message
 	if err := json.Unmarshal(data, &m); err != nil {
-		return scrcpy.TouchEvent{}, fmt.Errorf("%w: %v", ErrInvalidMessage, err)
+		return nil, fmt.Errorf("%w: %v", ErrInvalidMessage, err)
 	}
+	if m.Type == "screen" {
+		return Screen{Width: m.Width, Height: m.Height}, nil
+	}
+	return decodeTouch(data, m, size)
+}
+
+func decodeTouch(data []byte, m message, size SizeSource) (scrcpy.TouchEvent, error) {
 	action, ok := actions[m.Action]
 	if m.Type != "touch" || !ok || m.Pointer < 0 || m.Pointer >= maxPointers {
 		return scrcpy.TouchEvent{}, fmt.Errorf("%w: %s", ErrInvalidMessage, data)

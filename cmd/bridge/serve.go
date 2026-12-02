@@ -14,6 +14,7 @@ import (
 	"cloudphone/internal/adb"
 	"cloudphone/internal/audiotap"
 	"cloudphone/internal/control"
+	"cloudphone/internal/display"
 	"cloudphone/internal/scrcpy"
 	"cloudphone/internal/signaling"
 	"cloudphone/internal/supervise"
@@ -51,6 +52,14 @@ func serve(ctx context.Context, cfg config, logger *slog.Logger) error {
 	}
 
 	var dev device
+	screen := &display.Display{ADB: adb.Client{Path: cfg.adbPath, Serial: cfg.serial}}
+	defer func() {
+		restore, done := context.WithTimeout(context.Background(), 3*time.Second)
+		defer done()
+		if err := screen.Restore(restore); err != nil {
+			logger.Warn("could not restore the Android resolution", "err", err)
+		}
+	}()
 	streamer, err := webrtc.NewStreamer(func() {
 		if s := dev.current(); s != nil {
 			if err := s.ResetVideo(); err != nil {
@@ -58,17 +67,25 @@ func serve(ctx context.Context, cfg config, logger *slog.Logger) error {
 			}
 		}
 	}, func(msg []byte) {
-		s := dev.current()
-		if s == nil {
-			return
-		}
-		event, err := control.Decode(msg, &dev.size)
+		decoded, err := control.Decode(msg, &dev.size)
 		if err != nil {
 			logger.Debug("control message ignored", "err", err)
 			return
 		}
-		if err := s.InjectTouch(event); err != nil {
-			logger.Warn("touch injection failed", "err", err)
+		switch m := decoded.(type) {
+		case control.Screen:
+			size, err := screen.FitTo(ctx, m.Width, m.Height)
+			if err != nil {
+				logger.Warn("could not match the Android resolution to the client screen", "err", err)
+				return
+			}
+			logger.Info("android resolution", "size", size.String(), "client", fmt.Sprintf("%dx%d", m.Width, m.Height))
+		case scrcpy.TouchEvent:
+			if s := dev.current(); s != nil {
+				if err := s.InjectTouch(m); err != nil {
+					logger.Warn("touch injection failed", "err", err)
+				}
+			}
 		}
 	}, logger)
 	if err != nil {

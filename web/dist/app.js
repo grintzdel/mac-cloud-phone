@@ -87,7 +87,9 @@ async function connect() {
     pc?.close();
     const conn = new RTCPeerConnection();
     pc = conn;
-    controlChannel = conn.createDataChannel("control", { ordered: true });
+    const channel = conn.createDataChannel("control", { ordered: true });
+    channel.onopen = () => channel.send(JSON.stringify({ t: "screen", w: screen.width, h: screen.height }));
+    controlChannel = channel;
     conn.addTransceiver("video", { direction: "recvonly" });
     conn.addTransceiver("audio", { direction: "recvonly" });
     const stream = new MediaStream();
@@ -214,6 +216,17 @@ document.addEventListener("visibilitychange", () => {
     if (document.hidden)
         cancelAllPointers();
 });
+function fitVideoToScreen() {
+    if (!navigator.standalone)
+        return;
+    const short = Math.min(screen.width, screen.height);
+    const long = Math.max(screen.width, screen.height);
+    const landscape = matchMedia("(orientation: landscape)").matches;
+    video.style.width = `${landscape ? long : short}px`;
+    video.style.height = `${landscape ? short : long}px`;
+}
+addEventListener("resize", fitVideoToScreen);
+fitVideoToScreen();
 if (new URLSearchParams(location.search).has("stats"))
     statsBox.hidden = false;
 setInterval(() => void updateStats(), 1000);

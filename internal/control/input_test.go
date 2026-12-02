@@ -27,8 +27,9 @@ func TestDecodeKeepsEdgesInsideTheScreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ev.X != 1079 || ev.Y != 0 {
-		t.Fatalf("got %d,%d", ev.X, ev.Y)
+	touch := ev.(scrcpy.TouchEvent)
+	if touch.X != 1079 || touch.Y != 0 {
+		t.Fatalf("got %d,%d", touch.X, touch.Y)
 	}
 }
 
@@ -38,8 +39,8 @@ func TestDecodeReleasesPressureOnUpAndCancel(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ev.Pressure != 0 {
-			t.Errorf("%s: pressure %v", action, ev.Pressure)
+		if p := ev.(scrcpy.TouchEvent).Pressure; p != 0 {
+			t.Errorf("%s: pressure %v", action, p)
 		}
 	}
 }
@@ -50,6 +51,7 @@ func TestDecodeRejectsUnknownActionsAndPointers(t *testing.T) {
 		`{"t":"touch","a":"down","id":10,"x":0,"y":0}`,
 		`{"t":"touch","a":"down","id":-1,"x":0,"y":0}`,
 		`{"t":"key","a":"down"}`,
+		`{"t":"screen","w":"wide","h":852}`,
 		`not json`,
 	} {
 		if _, err := Decode([]byte(msg), fixedSize{1080, 1920}); !errors.Is(err, ErrInvalidMessage) {
@@ -62,5 +64,15 @@ func TestDecodeFailsBeforeVideoSizeIsKnown(t *testing.T) {
 	_, err := Decode([]byte(`{"t":"touch","a":"down","id":0,"x":0.5,"y":0.5}`), fixedSize{})
 	if !errors.Is(err, ErrNoVideo) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestDecodeReadsTheClientScreenSize(t *testing.T) {
+	msg, err := Decode([]byte(`{"t":"screen","w":393,"h":852}`), fixedSize{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg != (Screen{Width: 393, Height: 852}) {
+		t.Fatalf("got %+v", msg)
 	}
 }

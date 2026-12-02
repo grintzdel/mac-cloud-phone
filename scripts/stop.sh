@@ -16,6 +16,7 @@ else
   say "bridge not running"
 fi
 rm -f "$pidfile"
+adb -s "$CLOUDPHONE_SERIAL" shell wm size reset >/dev/null 2>&1 || true
 pkill -x CloudPhoneAudio 2>/dev/null || true
 
 if [[ "$CLOUDPHONE_QUIT_BLUESTACKS_ON_STOP" == 1 ]]; then

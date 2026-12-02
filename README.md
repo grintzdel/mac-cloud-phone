@@ -120,6 +120,15 @@ area (letterboxing excluded). The bridge converts them to pixels using the last 
 32-byte `INJECT_TOUCH_EVENT` (type 2): the server drops events whose declared size differs from the current video size.
 Clipboard sync is disabled and device messages on the control socket are drained.
 
+## Screen size
+
+When the control channel opens, the page sends the iPhone screen size (`{"t":"screen","w":393,"h":852}`, in points).
+The bridge keeps the short side of the BlueStacks resolution and sets the long side to the iPhone aspect ratio, rounded
+to a multiple of 8, with `adb shell wm size` (1080×1920 becomes 1080×2344 for a 393×852 iPhone): the game fills the
+screen in portrait and landscape, without black bars or cropping. The bridge restores the BlueStacks resolution when it
+stops, and `stop.sh` resets it too in case the bridge was killed. In the home-screen web app, the video is sized from
+the screen dimensions rather than the viewport.
+
 ## Raw capture (phase 1)
 
 ```bash
