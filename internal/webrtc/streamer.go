@@ -32,6 +32,7 @@ type Streamer struct {
 	requestKeyFrame func()
 	onControl       func([]byte)
 	lastKeyRequest  time.Time
+	packetsLost     uint32
 	keyMu           sync.Mutex
 
 	pcMu sync.Mutex
@@ -96,7 +97,12 @@ func (s *Streamer) Answer(ctx context.Context, offer webrtc.SessionDescription) 
 		if err != nil {
 			return fail(err)
 		}
-		go s.readRTCP(sender)
+		handle := func([]rtcp.Packet) {}
+		if track == s.video {
+			ssrc := uint32(sender.GetParameters().Encodings[0].SSRC)
+			handle = func(packets []rtcp.Packet) { s.handleVideoRTCP(ssrc, packets) }
+		}
+		go readRTCP(sender, handle)
 	}
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
 		if dc.Label() != "control" {
@@ -108,7 +114,7 @@ func (s *Streamer) Answer(ctx context.Context, offer webrtc.SessionDescription) 
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		s.logger.Info("peer connection state", "state", state.String())
 		if state == webrtc.PeerConnectionStateConnected {
-			s.forceKeyFrame()
+			s.forceKeyFrame("connected")
 		}
 		if state == webrtc.PeerConnectionStateFailed {
 			_ = pc.Close()
@@ -145,30 +151,46 @@ func (s *Streamer) Answer(ctx context.Context, offer webrtc.SessionDescription) 
 	return *pc.LocalDescription(), nil
 }
 
-func (s *Streamer) readRTCP(sender *webrtc.RTPSender) {
+func readRTCP(sender *webrtc.RTPSender, handle func([]rtcp.Packet)) {
 	for {
 		packets, _, err := sender.ReadRTCP()
 		if err != nil {
 			return
 		}
-		for _, p := range packets {
-			switch p.(type) {
-			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
-				s.forceKeyFrame()
+		handle(packets)
+	}
+}
+
+func (s *Streamer) handleVideoRTCP(ssrc uint32, packets []rtcp.Packet) {
+	for _, p := range packets {
+		switch p := p.(type) {
+		case *rtcp.ReceiverReport:
+			for _, r := range p.Reports {
+				if r.SSRC == ssrc {
+					s.keyMu.Lock()
+					s.packetsLost = r.TotalLost
+					s.keyMu.Unlock()
+				}
 			}
+		case *rtcp.PictureLossIndication:
+			s.forceKeyFrame("PLI")
+		case *rtcp.FullIntraRequest:
+			s.forceKeyFrame("FIR")
 		}
 	}
 }
 
-func (s *Streamer) forceKeyFrame() {
+func (s *Streamer) forceKeyFrame(reason string) {
 	s.keyMu.Lock()
+	lost := s.packetsLost
 	if time.Since(s.lastKeyRequest) < keyFrameCooldown {
 		s.keyMu.Unlock()
+		s.logger.Debug("key frame request dropped by cooldown", "reason", reason)
 		return
 	}
 	s.lastKeyRequest = time.Now()
 	s.keyMu.Unlock()
-	s.logger.Debug("requesting key frame")
+	s.logger.Info("requesting key frame", "reason", reason, "packets_lost", lost)
 	s.requestKeyFrame()
 }
 

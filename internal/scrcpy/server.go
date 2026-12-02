@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -165,9 +166,30 @@ func dialWithDummyByte(ctx context.Context, port int) (net.Conn, error) {
 
 func (s *Server) logOutput(r io.Reader) {
 	scanner := bufio.NewScanner(r)
+	level := slog.LevelDebug
 	for scanner.Scan() {
-		s.logger.Debug("scrcpy server", "line", scanner.Text())
+		line := scanner.Text()
+		level = serverOutputLevel(line, level)
+		s.logger.Log(context.Background(), level, "scrcpy server", "line", line)
 	}
+}
+
+var serverOutputLevels = map[string]slog.Level{
+	"[server] ERROR: ": slog.LevelWarn,
+	"[server] WARN: ":  slog.LevelWarn,
+	"[server] INFO: ":  slog.LevelInfo,
+}
+
+func serverOutputLevel(line string, previous slog.Level) slog.Level {
+	if !strings.HasPrefix(line, "[server] ") {
+		return previous
+	}
+	for prefix, level := range serverOutputLevels {
+		if strings.HasPrefix(line, prefix) {
+			return level
+		}
+	}
+	return slog.LevelDebug
 }
 
 func (s *Server) Close() error {

@@ -1,6 +1,7 @@
 package scrcpy
 
 import (
+	"log/slog"
 	"slices"
 	"testing"
 )
@@ -41,5 +42,28 @@ func TestServerCommandEnablesControlWhenAsked(t *testing.T) {
 func TestSocketNameFormatsScidAsEightHexDigits(t *testing.T) {
 	if got := socketName(0xab); got != "localabstract:scrcpy_000000ab" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestServerOutputLevelFollowsTheScrcpyLevel(t *testing.T) {
+	for _, c := range []struct {
+		line string
+		want slog.Level
+	}{
+		{"[server] ERROR: Capture/encoding error: java.lang.IllegalStateException", slog.LevelWarn},
+		{"[server] WARN: Display doesn't have FLAG_SUPPORTS_PROTECTED_BUFFERS", slog.LevelWarn},
+		{"[server] INFO: Video capture reset", slog.LevelInfo},
+		{"[server] DEBUG: Using video encoder: 'c2.android.avc.encoder'", slog.LevelDebug},
+		{"[server] VERBOSE: whatever", slog.LevelDebug},
+	} {
+		if got := serverOutputLevel(c.line, slog.LevelDebug); got != c.want {
+			t.Errorf("%q: got %v", c.line, got)
+		}
+	}
+}
+
+func TestServerOutputKeepsTheLevelOfTheLineAStackTraceBelongsTo(t *testing.T) {
+	if got := serverOutputLevel("\tat android.media.MediaCodec.native_configure(Native Method)", slog.LevelWarn); got != slog.LevelWarn {
+		t.Fatalf("got %v", got)
 	}
 }
