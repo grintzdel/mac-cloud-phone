@@ -1,6 +1,7 @@
 const TOKEN_KEY = "cloudphone.token";
 const GATHER_TIMEOUT_MS = 2000;
 const RETRY_DELAYS_MS = [1000, 2000, 5000, 10000];
+const JITTER_BUFFER_MS = 50;
 
 const video = document.getElementById("screen") as HTMLVideoElement;
 const login = document.getElementById("login") as HTMLFormElement;
@@ -69,8 +70,8 @@ async function negotiate(conn: RTCPeerConnection, token: string): Promise<RTCSes
 
 function lowLatency(receiver: RTCRtpReceiver): void {
   const r = receiver as RTCRtpReceiver & { jitterBufferTarget?: number | null; playoutDelayHint?: number };
-  if ("jitterBufferTarget" in r) r.jitterBufferTarget = 0;
-  if ("playoutDelayHint" in r) r.playoutDelayHint = 0;
+  if ("jitterBufferTarget" in r) r.jitterBufferTarget = JITTER_BUFFER_MS;
+  if ("playoutDelayHint" in r) r.playoutDelayHint = JITTER_BUFFER_MS / 1000;
 }
 
 function scheduleReconnect(): void {

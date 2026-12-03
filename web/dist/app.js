@@ -2,6 +2,7 @@
 const TOKEN_KEY = "cloudphone.token";
 const GATHER_TIMEOUT_MS = 2000;
 const RETRY_DELAYS_MS = [1000, 2000, 5000, 10000];
+const JITTER_BUFFER_MS = 50;
 const video = document.getElementById("screen");
 const login = document.getElementById("login");
 const tokenInput = document.getElementById("token");
@@ -66,9 +67,9 @@ async function negotiate(conn, token) {
 function lowLatency(receiver) {
     const r = receiver;
     if ("jitterBufferTarget" in r)
-        r.jitterBufferTarget = 0;
+        r.jitterBufferTarget = JITTER_BUFFER_MS;
     if ("playoutDelayHint" in r)
-        r.playoutDelayHint = 0;
+        r.playoutDelayHint = JITTER_BUFFER_MS / 1000;
 }
 function scheduleReconnect() {
     clearTimeout(retryTimer);
