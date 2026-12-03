@@ -79,7 +79,10 @@ func serve(ctx context.Context, cfg config, logger *slog.Logger) error {
 				logger.Warn("could not match the Android resolution to the client screen", "err", err)
 				return
 			}
-			logger.Info("android resolution", "size", size.String(), "client", fmt.Sprintf("%dx%d", m.Width, m.Height))
+			logger.Info("android resolution", "size", size.String(), "client", fmt.Sprintf("%dx%d", m.Width, m.Height),
+				"layout", m.Layout)
+		case control.Diag:
+			logger.Info("client touch", "event", string(m))
 		case scrcpy.TouchEvent:
 			if s := dev.current(); s != nil {
 				if err := s.InjectTouch(m); err != nil {

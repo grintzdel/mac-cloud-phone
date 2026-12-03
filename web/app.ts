@@ -92,7 +92,10 @@ async function connect(): Promise<void> {
   const conn = new RTCPeerConnection();
   pc = conn;
   const channel = conn.createDataChannel("control", { ordered: true });
-  channel.onopen = () => channel.send(JSON.stringify({ t: "screen", w: screen.width, h: screen.height }));
+  channel.onopen = () => {
+    const box = video.getBoundingClientRect();
+    channel.send(JSON.stringify({ t: "screen", w: Math.round(box.width), h: Math.round(box.height), layout: layout(box) }));
+  };
   controlChannel = channel;
   conn.addTransceiver("video", { direction: "recvonly" });
   conn.addTransceiver("audio", { direction: "recvonly" });
@@ -127,6 +130,27 @@ async function connect(): Promise<void> {
     }
     scheduleReconnect();
   }
+}
+
+function layout(box: DOMRect): Record<string, unknown> {
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+  document.body.append(probe);
+  const inset = getComputedStyle(probe);
+  const insets = [inset.paddingTop, inset.paddingRight, inset.paddingBottom, inset.paddingLeft].map(parseFloat);
+  probe.remove();
+  const vv = window.visualViewport;
+  return {
+    standalone: (navigator as Navigator & { standalone?: boolean }).standalone === true,
+    statusBar: document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.getAttribute("content"),
+    screen: [screen.width, screen.height],
+    inner: [innerWidth, innerHeight],
+    client: [document.documentElement.clientWidth, document.documentElement.clientHeight],
+    visual: vv ? [vv.width, vv.height, vv.offsetTop] : null,
+    insets,
+    box: [box.left, box.top, box.width, box.height],
+  };
 }
 
 async function updateStats(): Promise<void> {
@@ -184,9 +208,34 @@ function sendTouch(action: TouchAction, slot: number, x: number, y: number): voi
   controlChannel.send(JSON.stringify({ t: "touch", a: action, id: slot, x, y }));
 }
 
+let diagnosedTouches = 0;
+
+function diagnose(event: PointerEvent, pos: { x: number; y: number } | null): void {
+  if (diagnosedTouches >= 5 || controlChannel?.readyState !== "open") return;
+  diagnosedTouches++;
+  const rect = video.getBoundingClientRect();
+  const vv = window.visualViewport;
+  controlChannel.send(
+    JSON.stringify({
+      t: "diag",
+      client: [event.clientX, event.clientY],
+      screen: [event.screenX, event.screenY],
+      page: [event.pageX, event.pageY],
+      offset: [event.offsetX, event.offsetY],
+      scroll: [scrollX, scrollY],
+      visual: vv ? [vv.offsetLeft, vv.offsetTop, vv.pageTop, vv.width, vv.height] : null,
+      inner: [innerWidth, innerHeight],
+      rect: [rect.left, rect.top, rect.width, rect.height],
+      video: [video.videoWidth, video.videoHeight],
+      normalized: pos,
+    }),
+  );
+}
+
 function onPointer(action: TouchAction, event: PointerEvent): void {
   event.preventDefault();
   const pos = normalized(event);
+  if (action === "down") diagnose(event, pos);
   if (!pos) return;
   let slot = pointerSlots.get(event.pointerId);
   if (action === "down") {
@@ -216,18 +265,6 @@ document.addEventListener("gesturestart", (e) => e.preventDefault());
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) cancelAllPointers();
 });
-
-function fitVideoToScreen(): void {
-  if (!(navigator as Navigator & { standalone?: boolean }).standalone) return;
-  const short = Math.min(screen.width, screen.height);
-  const long = Math.max(screen.width, screen.height);
-  const landscape = matchMedia("(orientation: landscape)").matches;
-  video.style.width = `${landscape ? long : short}px`;
-  video.style.height = `${landscape ? short : long}px`;
-}
-
-addEventListener("resize", fitVideoToScreen);
-fitVideoToScreen();
 
 if (new URLSearchParams(location.search).has("stats")) statsBox.hidden = false;
 setInterval(() => void updateStats(), 1000);

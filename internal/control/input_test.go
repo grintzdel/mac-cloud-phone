@@ -76,3 +76,23 @@ func TestDecodeReadsTheClientScreenSize(t *testing.T) {
 		t.Fatalf("got %+v", msg)
 	}
 }
+
+func TestDecodeKeepsTheClientLayoutReport(t *testing.T) {
+	msg, err := Decode([]byte(`{"t":"screen","w":393,"h":793,"layout":{"inner":[393,793]}}`), fixedSize{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := msg.(Screen).Layout; got != `{"inner":[393,793]}` {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestDecodeKeepsTouchDiagnostics(t *testing.T) {
+	msg, err := Decode([]byte(`{"t":"diag","clientY":500}`), fixedSize{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg != (Diag(`{"t":"diag","clientY":500}`)) {
+		t.Fatalf("got %#v", msg)
+	}
+}

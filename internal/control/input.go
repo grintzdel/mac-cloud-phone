@@ -19,16 +19,22 @@ type SizeSource interface {
 	Get() (width, height uint16, ok bool)
 }
 
-type Screen struct{ Width, Height int }
+type Screen struct {
+	Width, Height int
+	Layout        string
+}
+
+type Diag string
 
 type message struct {
-	Type    string  `json:"t"`
-	Action  string  `json:"a"`
-	Pointer int64   `json:"id"`
-	X       float64 `json:"x"`
-	Y       float64 `json:"y"`
-	Width   int     `json:"w"`
-	Height  int     `json:"h"`
+	Type    string          `json:"t"`
+	Action  string          `json:"a"`
+	Pointer int64           `json:"id"`
+	X       float64         `json:"x"`
+	Y       float64         `json:"y"`
+	Width   int             `json:"w"`
+	Height  int             `json:"h"`
+	Layout  json.RawMessage `json:"layout"`
 }
 
 var actions = map[string]scrcpy.TouchAction{
@@ -43,8 +49,11 @@ func Decode(data []byte, size SizeSource) (any, error) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidMessage, err)
 	}
+	if m.Type == "diag" {
+		return Diag(data), nil
+	}
 	if m.Type == "screen" {
-		return Screen{Width: m.Width, Height: m.Height}, nil
+		return Screen{Width: m.Width, Height: m.Height, Layout: string(m.Layout)}, nil
 	}
 	return decodeTouch(data, m, size)
 }

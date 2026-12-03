@@ -122,12 +122,15 @@ Clipboard sync is disabled and device messages on the control socket are drained
 
 ## Screen size
 
-When the control channel opens, the page sends the iPhone screen size (`{"t":"screen","w":393,"h":852}`, in points).
-The bridge keeps the short side of the BlueStacks resolution and sets the long side to the iPhone aspect ratio, rounded
-to a multiple of 8, with `adb shell wm size` (1080×1920 becomes 1080×2344 for a 393×852 iPhone): the game fills the
-screen in portrait and landscape, without black bars or cropping. The bridge restores the BlueStacks resolution when it
-stops, and `stop.sh` resets it too in case the bridge was killed. In the home-screen web app, the video is sized from
-the screen dimensions rather than the viewport.
+The page uses an opaque status bar (`apple-mobile-web-app-status-bar-style: black`): with `black-translucent`, the
+home-screen web app on iOS draws from the top of the screen but gets a viewport shorter by the status bar height, so
+the bottom of the screen cannot be drawn on. The video fills the page down to the bottom edge, minus the top and side
+safe-area insets (Dynamic Island in landscape), with `object-fit: contain`, so the whole image is always visible. When
+the control channel opens, the page sends the size of that box as the browser lays it out, in points
+(`{"t":"screen","w":393,"h":793}`). The bridge keeps the short side of the BlueStacks resolution and sets the long side
+to that aspect ratio, rounded to a multiple of 8, with `adb shell wm size` (1080×1920 becomes 1080×2176): the game then
+fills the box without black bars. The bridge restores the BlueStacks resolution when it stops, and `stop.sh` resets it
+too in case the bridge was killed.
 
 ## Raw capture (phase 1)
 
